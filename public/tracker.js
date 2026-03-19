@@ -123,9 +123,15 @@
             return;
         }
 
-        // LIFFページへリダイレクト（tracking_idをパラメータとして渡す）
-        var liffUrl = 'https://liff.line.me/' + CONFIG.LIFF_ID + '?tracking_id=' + encodeURIComponent(storedData.sessionId);
-        window.location.href = liffUrl;
+        // DBのレコードが手動削除された後などにリロードせずボタンを押した場合への対策として、
+        // ボタンクリック時にも再度レコード保存APIを叩く
+        sendClickEvent(storedData.sessionId, storedData.params);
+
+        // fetchがキャンセルされないよう、少し待ってからLIFFへリダイレクト
+        setTimeout(function() {
+            var liffUrl = 'https://liff.line.me/' + CONFIG.LIFF_ID + '?tracking_id=' + encodeURIComponent(storedData.sessionId);
+            window.location.href = liffUrl;
+        }, 300);
     }
 
     // 初期化
