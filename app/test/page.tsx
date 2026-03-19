@@ -20,7 +20,7 @@ function TestContent() {
         }}>
             {/* 計測タグの読み込み */}
             <Script
-                src="/tracker.js"
+                src="/tracker.js?v=2"
                 data-liff-id={liffId}
                 strategy="afterInteractive"
             />

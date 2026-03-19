@@ -24,7 +24,7 @@ function TestLPContent() {
         <div className="min-h-screen bg-slate-50 font-sans text-slate-900">
             {/* トラッキングスクリプトの読み込み */}
             <Script
-                src="/tracker.js"
+                src="/tracker.js?v=2"
                 data-liff-id={liffId}
                 strategy="afterInteractive"
             />
