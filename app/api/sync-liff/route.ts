@@ -66,6 +66,48 @@ export async function POST(request: NextRequest) {
             clickId: data.id,
         })
 
+        // WebhookがLIFF処理より先に到達し、オーガニックCVとして記録されていた場合の遡求処理（Race Condition対応）
+        const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000).toISOString()
+        const { data: recentConversions } = await supabaseAdmin
+            .from('conversions')
+            .select('*')
+            .eq('line_user_id', lineUserId)
+            .eq('status', 'no_match') // まだクリックと紐付いていないオーガニックCV
+            .gte('created_at', fiveMinutesAgo)
+            .order('created_at', { ascending: false })
+            .limit(1)
+
+        if (recentConversions && recentConversions.length > 0) {
+            const conversion = recentConversions[0]
+            console.log(`[Sync LIFF API] 先行したWebhookのCVを発見 (ID: ${conversion.id})。CAPIへ遡及送信を試みます...`)
+            
+            let platform = 'unknown'
+            if (data.gclid) platform = 'google'
+            else if (data.fbclid) platform = 'meta'
+
+            // DB上のCV記録をアップデート
+            await supabaseAdmin
+                .from('conversions')
+                .update({ click_id: data.id, platform: platform, status: 'sent' })
+                .eq('id', conversion.id)
+                
+            // 各プラットフォームへ送信
+            if (data.fbclid) {
+                const { sendMetaConversion } = await import('@/lib/capi/meta')
+                const capiIp = data.ip_address || ''
+                const capiUa = data.user_agent || ''
+                const eventId = `lead_${lineUserId}_${Date.now()}_retro`
+                const result = await sendMetaConversion(data.fbclid, 'Lead', capiIp, capiUa, eventId, data.test_event_code || undefined)
+                console.log('[Sync LIFF API] 遡及 Meta CAPI 送信結果:', result.message)
+            }
+
+            if (data.gclid) {
+                const { sendGoogleConversion } = await import('@/lib/capi/google')
+                const result = await sendGoogleConversion(data.gclid)
+                console.log('[Sync LIFF API] 遡及 Google CAPI 送信結果:', result.message)
+            }
+        }
+
         return NextResponse.json({ success: true, id: data.id })
     } catch (error) {
         console.error('[Sync LIFF API] エラー:', error)
